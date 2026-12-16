@@ -219,7 +219,12 @@ function drawDish(ctx, dish, p) {
     if (p.seal === 'star') star(ctx, 290, 318, 30, GOLD);
     else crescent(ctx, 286, 318, 28, GOLD);
   } else if (dish === 'cake') {
-    if (p.plate === 'star') star(ctx, 290, 392, 96, VIOLET, 8);
+    if (p.plate === 'star') {
+      // Flattened star plate, so its points stay inside the panel.
+      ctx.save(); ctx.translate(290, 392); ctx.scale(1, 0.34); ctx.translate(-290, -392);
+      star(ctx, 290, 392, 98, VIOLET, 8);
+      ctx.restore();
+    }
     else ellipse(ctx, 290, 396, 118, 24, VIOLET);
     if (p.cake === 'cone') poly(ctx, [[214, 388], [366, 388], [290, 272]], '#f2b96e');
     else shape(ctx, '#f2b96e', () => ctx.ellipse(290, 388, 80, 108, 0, Math.PI, Math.PI * 2));
@@ -276,8 +281,7 @@ function drawProp(ctx, side, dish, p) {
         rect(ctx, x - 7, 344, 14, 58, 7, '#cfd8ec');
       } else ellipse(ctx, x, 388, 50, 13, VIOLET);
     } else if (dish === 'parcel') {
-      // cart handle drawn with the dish; keep this corner for a star lantern
-      star(ctx, x, 120, 30, GOLD);
+      // cart handle drawn with the dish; the shelf fills this corner
     } else { // fork or spoon
       if (p.utensil === 'fork') {
         rect(ctx, x - 7, 336, 14, 66, 7, '#cfd8ec');
@@ -291,26 +295,153 @@ function drawProp(ctx, side, dish, p) {
   }
 }
 
+// ---- Café set dressing. Each piece carries one background difference. ----
+function drawBunting(ctx, p) {
+  // Sagging string of flags across the top; flag colour is a difference.
+  ctx.strokeStyle = INK; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(146, 4);
+  ctx.quadraticCurveTo(360, 44, 574, 4); ctx.stroke();
+  const main = p.bunting === 'mint' ? MINT : CORAL;
+  for (let i = 0; i < 9; i++) {
+    const t = i / 8, x = 168 + t * 384;
+    const y = 8 + Math.sin(t * Math.PI) * 22;
+    poly(ctx, [[x - 19, y], [x + 19, y], [x, y + 36]], i % 2 ? GOLD : main);
+  }
+}
+
+function drawWindow(ctx, p) {
+  // Arched window, top-left: planet with or without its ring.
+  shape(ctx, '#241547', () => {
+    ctx.moveTo(30, 172); ctx.lineTo(30, 104);
+    ctx.arc(84, 104, 54, Math.PI, 0);
+    ctx.lineTo(138, 172); ctx.closePath();
+  });
+  star(ctx, 52, 84, 9, CREAM); star(ctx, 118, 70, 7, GOLD);
+  star(ctx, 122, 140, 8, CREAM); star(ctx, 44, 146, 7, GOLD);
+  circle(ctx, 84, 108, 25, '#ff8fab');
+  circle(ctx, 76, 100, 7, '#ffb3c1'); circle(ctx, 94, 118, 5, '#ffb3c1');
+  if (p.planet === 'ring') {
+    ctx.save(); ctx.translate(84, 112); ctx.rotate(-0.32);
+    ctx.beginPath(); ctx.ellipse(0, 0, 46, 13, 0, 0, Math.PI * 2);
+    ctx.lineWidth = 9; ctx.strokeStyle = GOLD; ctx.stroke();
+    ctx.lineWidth = 3; ctx.strokeStyle = INK;
+    ctx.beginPath(); ctx.ellipse(0, 0, 52, 16, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+  rect(ctx, 22, 168, 124, 14, 7, '#7a4fb0');
+}
+
+function drawShelf(ctx, p) {
+  // Shelf of preserve jars, top-right; centre jar colour is a difference.
+  const jar = (x, h, fill) => {
+    rect(ctx, x - 21, 118 - h, 42, h, 10, fill);
+    rect(ctx, x - 23, 112 - h, 46, 13, 6, GOLD);
+    circle(ctx, x - 7, 100 - h / 2, 6, 'rgba(255,255,255,0.55)');
+  };
+  jar(448, 46, MINT); jar(498, 58, p.jar); jar(544, 40, VIOLET);
+  rect(ctx, 416, 118, 152, 13, 6, '#7a4fb0');
+}
+
+function drawLamps(ctx, p) {
+  // Two hanging lamps; shade colour is a difference.
+  const shade = p.lamp === 'gold' ? GOLD : CORAL;
+  for (const x of [178, 402]) {
+    ctx.strokeStyle = INK; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 40); ctx.stroke();
+    ctx.globalAlpha = 0.16; circle(ctx, x, 74, 34, GOLD); ctx.globalAlpha = 1;
+    poly(ctx, [[x - 30, 72], [x + 30, 72], [x + 15, 38], [x - 15, 38]], shade);
+    circle(ctx, x, 76, 9, '#fff6cf');
+  }
+}
+
+function drawMenu(ctx, p) {
+  // Menu board, mid-left; its emblem (star or heart) is a difference.
+  rect(ctx, 28, 188, 102, 78, 10, '#7a4fb0');
+  rect(ctx, 38, 198, 82, 58, 7, '#241547');
+  if (p.menu === 'heart') heart(ctx, 79, 216, 15, CORAL);
+  else star(ctx, 79, 216, 17, GOLD);
+  ctx.fillStyle = '#cfc2ee';
+  for (let i = 0; i < 2; i++) ctx.fillRect(52, 238 + i * 11, 54 - i * 14, 5);
+}
+
+function drawClock(ctx, p) {
+  // Wall clock, mid-right; the time shown is a difference.
+  circle(ctx, 508, 196, 35, CREAM);
+  circle(ctx, 508, 196, 35, 'rgba(0,0,0,0)');
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2;
+    circle(ctx, 508 + Math.sin(a) * 26, 196 - Math.cos(a) * 26, 3.5, INK);
+  }
+  ctx.strokeStyle = INK; ctx.lineWidth = 7; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(508, 196); ctx.lineTo(508, 174); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(508, 196);
+  if (p.clock === 'three') ctx.lineTo(528, 196); else ctx.lineTo(508, 182);
+  ctx.stroke();
+  circle(ctx, 508, 196, 6, CORAL);
+}
+
+function drawPicture(ctx, p) {
+  // Framed picture, lower-right wall; moon or star is a difference.
+  rect(ctx, 464, 242, 92, 72, 9, GOLD);
+  rect(ctx, 474, 252, 72, 52, 6, '#241547');
+  if (p.picture === 'star') star(ctx, 510, 278, 21, GOLD);
+  else crescent(ctx, 504, 278, 20, GOLD);
+  star(ctx, 488, 264, 6, CREAM);
+}
+
+function drawPlant(ctx, p) {
+  // Potted plant on the counter, left; flower colour is a difference.
+  const flower = p.plant === 'gold' ? GOLD : '#ff8fab';
+  for (const [dx, dy, rot] of [[-20, -26, -0.7], [0, -36, 0], [20, -26, 0.7], [-9, -18, -0.35], [11, -18, 0.35]])
+    ellipse(ctx, 126 + dx, 322 + dy, 11, 22, '#3fae7c', rot);
+  circle(ctx, 108, 292, 10, flower); circle(ctx, 144, 290, 10, flower);
+  circle(ctx, 126, 280, 11, flower);
+  poly(ctx, [[102, 322], [150, 322], [142, 354], [110, 354]], CORAL);
+  rect(ctx, 98, 314, 56, 14, 6, GOLD);
+}
+
 // One full café panel. `label` is ORDER or SERVED.
+// Mochi (80%) stands behind the counter; the dish (84%) and counter props
+// (90%) sit in front of it, so the whole panel carries the scene.
 export function drawScene(ctx, level, p, label, wave = 0) {
-  // Wall, window with moon, hanging stars.
   rect(ctx, 0, 0, 580, 420, 24, '#3b2566');
-  circle(ctx, 84, 88, 52, '#2a1a4d');
-  crescent(ctx, 76, 84, 30, GOLD);
-  star(ctx, 118, 62, 13, CREAM);
-  star(ctx, 168, 130, 11, GOLD);
+  ctx.fillStyle = 'rgba(255,255,255,0.045)';
+  for (let i = 0; i < 5; i++) ctx.fillRect(0, 56 + i * 62, 580, 26);
+  drawBunting(ctx, p);
+  drawWindow(ctx, p);
+  drawShelf(ctx, p);
+  drawLamps(ctx, p);
+  drawMenu(ctx, p);
+  drawClock(ctx, p);
+  drawPicture(ctx, p);
   if (level.dish === 'cake' && p.balloon) {
     ctx.strokeStyle = CREAM; ctx.lineWidth = 4;
     ctx.beginPath(); ctx.moveTo(498, 150); ctx.quadraticCurveTo(486, 190, 498, 226); ctx.stroke();
     ellipse(ctx, 498, 96, 42, 52, CORAL);
     crescent(ctx, 490, 92, 24, GOLD);
   }
+  // Mochi behind the counter.
+  ctx.save();
+  ctx.translate(290, 205); ctx.scale(0.8, 0.8); ctx.translate(-290, -215);
   drawMochi(ctx, p, wave);
-  // Counter.
-  rect(ctx, -6, 392, 592, 34, 10, '#5b3a8e');
-  drawProp(ctx, 'L', level.dish, p);
-  drawProp(ctx, 'R', level.dish, p);
+  ctx.restore();
+  // Counter front and top, then the foreground table the dish stands on.
+  rect(ctx, -6, 340, 592, 86, 10, '#5b3a8e');
+  for (let i = 0; i < 4; i++) rect(ctx, 34 + i * 140, 360, 104, 44, 10, '#4a2d75');
+  rect(ctx, -6, 328, 592, 17, 8, '#c98a4b');
+  ellipse(ctx, 290, 404, 256, 23, '#6d4496');
+  drawPlant(ctx, p);
+  for (const side of ['L', 'R']) {
+    const x = side === 'L' ? 78 : 502;
+    ctx.save();
+    ctx.translate(x, 392); ctx.scale(0.9, 0.9); ctx.translate(-x, -392);
+    drawProp(ctx, side, level.dish, p);
+    ctx.restore();
+  }
+  ctx.save();
+  ctx.translate(290, 398); ctx.scale(0.84, 0.84); ctx.translate(-290, -398);
   drawDish(ctx, level.dish, p);
+  ctx.restore();
   // Panel label pill.
   rect(ctx, 18, 16, label === 'ORDER' ? 128 : 148, 42, 21, label === 'ORDER' ? GOLD : CORAL);
   ctx.fillStyle = INK;

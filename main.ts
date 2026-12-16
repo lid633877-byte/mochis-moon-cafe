@@ -5,13 +5,19 @@
 // judge reads, with the vendored make.fun library.
 //
 // The game is Mochi's Moon Café, a spot-the-difference game: Mochi the mint
-// alien pastry chef serves six moon-café orders, and the player clicks every
-// difference between the ORDER and SERVED panels before the timer runs out.
-// Six levels carry five to ten chunky differences each, with streaks, hints,
-// an expert mode and mastery badges. Every picture is drawn in code on a
-// canvas and every sound is synthesized, so the game needs no asset files
-// and makes no network request. The four screenshots beside this file show
-// the title screen, a level in play, expert mode and the completion screen.
+// alien pastry chef stands behind the counter of a moon café — arched window
+// with a ringed planet, preserve shelf, hanging lamps, menu board, wall
+// clock, framed picture, bunting and a potted plant — serving six orders,
+// and the player clicks every difference between the ORDER and SERVED panels
+// before the timer runs out. Six levels carry five to ten chunky differences
+// each (47 in all), spread over the whole scene: set dressing, Mochi, the
+// dish and both counter props. A magnifier lens follows the mouse at 1.75x,
+// streaks build the score, hints pulse on a remaining difference, and there
+// is a pause, an expert mode with no hints, and mastery badges. Every
+// picture is drawn in code on a canvas and every sound is synthesized, so
+// the game needs no asset files and makes no network request. The four
+// screenshots beside this file show a level in play with the magnifier,
+// a hint in use, expert mode and the completion screen.
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:

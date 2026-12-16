@@ -1,6 +1,7 @@
 // Mochi's Moon Café — spot the difference.
 // Compare the ORDER and SERVED panels, click every difference on either one.
-// Six levels (5-10 differences), timer, streak, hints, expert mode, badges.
+// Six café scenes (5-10 differences, 47 in all), timer, streak, score,
+// hints, a magnifier lens, pause, expert mode and badges.
 // Everything is drawn in code and runs offline from static files.
 import { LEVELS } from './levels.js';
 import { drawScene, drawHero, star, INK, CREAM, MINT, CORAL, GOLD, VIOLET } from './art.js';
@@ -22,6 +23,7 @@ const state = {
   found: new Set(), foundAt: {}, timeLeft: 0, hints: 2, hintKey: null, hintUntil: 0,
   streak: 0, misses: 0, hintsUsed: 0, feedback: '', feedbackUntil: 0,
   particles: [], ripples: [], shake: 0, startedAt: 0, frozen: false,
+  score: 0, paused: false, lensOn: true, mouse: null,
 };
 let buttons = [];
 
@@ -36,6 +38,7 @@ function startLevel(index, { expert = state.expert, practice = false } = {}) {
   state.hints = expert ? 0 : 2;
   state.hintKey = null;
   state.streak = 0; state.misses = 0; state.hintsUsed = 0;
+  state.score = 0; state.paused = false;
   state.feedback = expert ? 'EXPERT — no hints!' : 'Click every difference!';
   state.feedbackUntil = performance.now() + 2400;
   state.particles = []; state.ripples = [];
@@ -50,6 +53,7 @@ function levelCleared() {
   if (!badges.includes('Served')) badges.push('Served');
   if (state.misses === 0 && state.hintsUsed === 0 && !badges.includes('Sharp Eyes')) badges.push('Sharp Eyes');
   if (state.expert && state.misses === 0 && !badges.includes('Star Chef')) badges.push('Star Chef');
+  if (!state.practice) state.score += Math.ceil(state.timeLeft) * 5; // time bonus
   const used = Math.round((performance.now() - state.startedAt) / 1000);
   if (!save.best[state.level] || used < save.best[state.level]) save.best[state.level] = used;
   persist();
@@ -80,7 +84,7 @@ canvas.addEventListener('pointerdown', (evt) => {
   for (const b of buttons) {
     if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) { b.onClick(); return; }
   }
-  if (state.screen !== 'play') return;
+  if (state.screen !== 'play' || state.paused) return;
   for (const panelX of [PANEL.leftX, PANEL.rightX]) {
     const px = x - panelX, py = y - PANEL.y;
     if (px < 0 || px > PANEL.w || py < 0 || py > PANEL.h) continue;
@@ -89,27 +93,36 @@ canvas.addEventListener('pointerdown', (evt) => {
   }
 });
 
+canvas.addEventListener('pointermove', (evt) => { state.mouse = toGame(evt); });
+canvas.addEventListener('pointerleave', () => { state.mouse = null; });
+
 function clickPanel(px, py, screenX, screenY) {
   const lv = LEVELS[state.level];
   let best = null, bestDist = Infinity;
   for (const diff of lv.diffs) {
     if (state.found.has(diff.key)) continue;
-    const dist = Math.hypot(px - diff.x, py - diff.y);
+    // Some differences move (the mug handle jumps sides): either spot counts.
+    let dist = Math.hypot(px - diff.x, py - diff.y);
+    if (diff.altX !== undefined) {
+      dist = Math.min(dist, Math.hypot(px - diff.altX, py - diff.altY));
+    }
     if (dist <= diff.r + 16 && dist < bestDist) { best = diff; bestDist = dist; }
   }
   if (best) {
     state.found.add(best.key);
     state.foundAt[best.key] = performance.now();
     state.streak += 1;
+    state.score += 100 + 20 * (state.streak - 1); // streaks pay more
     if (state.hintKey === best.key) state.hintKey = null;
     sfx.found(state.streak);
     burst(screenX, screenY, 22);
-    state.feedback = ['Got it!', 'Sharp eyes!', 'Yes! One more down!', 'Mochi approves!'][state.streak % 4];
+    state.feedback = ['Got it!', 'Sharp eyes!', 'Yes!', 'Mochi approves!'][state.streak % 4];
     state.feedbackUntil = performance.now() + 1600;
     if (state.found.size >= lv.diffs.length) levelCleared();
   } else {
     state.misses += 1;
     state.streak = 0;
+    state.score = Math.max(0, state.score - 25);
     state.shake = 7;
     if (!state.practice) state.timeLeft = Math.max(0, state.timeLeft - (state.expert ? 5 : 3));
     sfx.miss();
@@ -134,6 +147,8 @@ window.addEventListener('keydown', (evt) => {
   const k = evt.key.toLowerCase();
   if (k === 'h') useHint();
   else if (k === 'r' && state.screen === 'play') startLevel(state.level);
+  else if (k === 'p' && state.screen === 'play') state.paused = !state.paused;
+  else if (k === 'm') state.lensOn = !state.lensOn;
   else if (k === 'escape') state.screen = 'title';
   else if (k === ' ' || k === 'enter') {
     if (state.screen === 'title') startLevel(Math.min(save.cleared.length, LEVELS.length - 1));
@@ -189,10 +204,10 @@ function drawPanels(now) {
       const age = Math.min(1, (now - (state.foundAt[diff.key] || 0)) / 320);
       const scale = 1 + 0.55 * Math.sin(age * Math.PI) * (1 - age);
       ctx.beginPath();
-      ctx.arc(diff.x, diff.y, Math.min(diff.r, 58) * scale, 0, Math.PI * 2);
-      ctx.lineWidth = 9; ctx.strokeStyle = GOLD; ctx.stroke();
+      ctx.arc(diff.x, diff.y, Math.min(diff.r, 44) * scale, 0, Math.PI * 2);
+      ctx.lineWidth = 8; ctx.strokeStyle = GOLD; ctx.stroke();
       ctx.lineWidth = 3; ctx.strokeStyle = INK;
-      ctx.beginPath(); ctx.arc(diff.x, diff.y, Math.min(diff.r, 58) * scale + 6, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(diff.x, diff.y, Math.min(diff.r, 44) * scale + 5, 0, Math.PI * 2); ctx.stroke();
     }
     // Hint pulse.
     if (state.hintKey && now < state.hintUntil) {
@@ -209,6 +224,31 @@ function drawPanels(now) {
   }
 }
 
+// Magnifier lens: follows the mouse over either panel at 1.75x (M toggles).
+function drawLens() {
+  if (!state.lensOn || !state.mouse || state.paused) return;
+  const { x, y } = state.mouse;
+  const panelX = x >= PANEL.rightX ? PANEL.rightX : PANEL.leftX;
+  if (x < panelX || x > panelX + PANEL.w || y < PANEL.y || y > PANEL.y + PANEL.h) return;
+  const lv = LEVELS[state.level];
+  const params = panelX === PANEL.leftX ? lv.a : lv.b;
+  const label = panelX === PANEL.leftX ? 'ORDER' : 'SERVED';
+  ctx.save();
+  ctx.beginPath(); ctx.arc(x, y, 80, 0, Math.PI * 2); ctx.clip();
+  ctx.translate(x, y); ctx.scale(1.75, 1.75); ctx.translate(-x, -y);
+  ctx.translate(panelX, PANEL.y);
+  drawScene(ctx, lv, params, label);
+  ctx.restore();
+  ctx.strokeStyle = INK; ctx.lineWidth = 15; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x + 54, y + 54); ctx.lineTo(x + 98, y + 98); ctx.stroke();
+  ctx.strokeStyle = GOLD; ctx.lineWidth = 8;
+  ctx.beginPath(); ctx.moveTo(x + 54, y + 54); ctx.lineTo(x + 98, y + 98); ctx.stroke();
+  ctx.beginPath(); ctx.arc(x, y, 80, 0, Math.PI * 2);
+  ctx.lineWidth = 9; ctx.strokeStyle = GOLD; ctx.stroke();
+  ctx.beginPath(); ctx.arc(x, y, 86, 0, Math.PI * 2);
+  ctx.lineWidth = 3; ctx.strokeStyle = INK; ctx.stroke();
+}
+
 function drawPlay(now) {
   const lv = LEVELS[state.level];
   const total = lv.diffs.length, found = state.found.size;
@@ -221,35 +261,46 @@ function drawPlay(now) {
     ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = INK; ctx.stroke();
     text(String(i + 1), x, 48, 24, INK);
   }
-  if (state.expert) { pill(1052, 20, 188, 52, CORAL); text('EXPERT', 1146, 47, 30, INK); }
-  else button(1052, 20, 188, 52, 'MENU', VIOLET, () => { state.screen = 'title'; }, 28);
+  button(1038, 20, 56, 52, state.paused ? '▶' : '❚❚', '#4a3577',
+    () => { state.paused = !state.paused; }, 22);
+  if (state.expert) { pill(1106, 20, 134, 52, CORAL); text('EXPERT', 1173, 47, 26, INK); }
+  else button(1106, 20, 134, 52, 'MENU', VIOLET, () => { state.screen = 'title'; }, 26);
 
-  text(`LEVEL ${state.level + 1} · ${lv.name.toUpperCase()}`, 40, 116, 32, GOLD, 'left');
-  pill(560, 92, 220, 48, CREAM);
-  text(`FOUND ${found}/${total}`, 670, 117, 30, INK);
+  text(`LEVEL ${state.level + 1} · ${lv.name.toUpperCase()}`, 40, 116, 29, GOLD, 'left');
+  pill(520, 92, 184, 48, CREAM);
+  text(`FOUND ${found}/${total}`, 612, 117, 27, INK);
   const urgent = !state.practice && state.timeLeft <= 15;
-  pill(800, 92, 170, 48, urgent ? CORAL : CREAM);
-  text(state.practice ? 'PRACTICE' : fmtTime(state.timeLeft), 885, 117, 30, INK);
-  pill(990, 92, 250, 48, state.streak >= 3 ? GOLD : '#4a3577');
-  text(`STREAK ${state.streak}`, 1115, 117, 30, state.streak >= 3 ? INK : CREAM);
+  pill(712, 92, 112, 48, urgent ? CORAL : CREAM);
+  text(state.practice ? 'FREE' : fmtTime(state.timeLeft), 768, 117, 27, INK);
+  pill(832, 92, 154, 48, state.streak >= 3 ? GOLD : '#4a3577');
+  text(`STREAK ${state.streak}`, 909, 117, 27, state.streak >= 3 ? INK : CREAM);
+  pill(994, 92, 206, 48, MINT);
+  text(`SCORE ${state.score}`, 1097, 117, 27, INK);
 
   drawPanels(now);
+  drawLens();
 
   // Progress pips + feedback + hint.
   for (let i = 0; i < total; i++) {
-    const x = 64 + i * 54;
+    const x = 60 + i * 47;
     ctx.beginPath(); ctx.arc(x, 632, 21, 0, Math.PI * 2);
     ctx.fillStyle = i < found ? GOLD : '#4a3577';
     ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = INK; ctx.stroke();
     if (i < found) text('✓', x, 634, 26, INK);
   }
-  text(`${total - found} LEFT`, 64 + total * 54 + 14, 632, 30, CREAM, 'left');
-  if (now < state.feedbackUntil) text(state.feedback, 820, 632, 32, GOLD);
+  text(`${total - found} LEFT`, 60 + total * 47 + 10, 632, 28, CREAM, 'left');
+  if (now < state.feedbackUntil) text(state.feedback, 845, 632, 32, GOLD);
   if (state.hints > 0) button(1020, 598, 220, 68, `HINT ×${state.hints}`, CORAL, useHint, 32);
   else { pill(1020, 598, 220, 68, '#4a3577'); text(state.expert ? 'NO HINTS' : 'HINT ×0', 1130, 633, 30, CREAM); }
   button(40, 676, 150, 36, isMuted() ? 'SOUND OFF' : 'SOUND ON', '#4a3577',
     () => setMuted(!isMuted()), 19);
-  text('H = hint · R = restart · Esc = menu', 1240, 694, 20, '#9d8bc7', 'right', 700);
+  text('H hint · M magnifier · P pause · R restart · Esc menu', 1240, 694, 20, '#9d8bc7', 'right', 700);
+  if (state.paused) {
+    ctx.fillStyle = 'rgba(20,10,40,0.66)';
+    ctx.fillRect(0, 0, W, H);
+    text('PAUSED', 640, 320, 64, GOLD);
+    button(520, 372, 240, 72, 'RESUME ▶', CORAL, () => { state.paused = false; }, 32);
+  }
 }
 
 function drawTitle(now) {
@@ -277,6 +328,7 @@ function drawTitle(now) {
     if (unlocked) buttons.push({ x: x - 38, y: 498, w: 76, h: 76,
       onClick: () => { sfx.click(); startLevel(i); } });
   }
+  text('6 scenes · 47 differences · magnifier lens · expert mode', 880, 704, 20, '#9d8bc7', 'center', 700);
   const expertUnlocked = save.cleared.length >= LEVELS.length;
   button(660, 620, 440, 62, expertUnlocked ? 'PLAY EXPERT' : 'EXPERT 🔒 CLEAR ALL 6',
     expertUnlocked ? GOLD : '#4a3577',
@@ -297,7 +349,7 @@ function drawLevelDone() {
   drawPlay(performance.now());
   const badges = save.badges[state.level] || [];
   overlayPanel('LEVEL SERVED!', [
-    `${LEVELS[state.level].name} complete — ${state.misses} misses`,
+    `${LEVELS[state.level].name} complete — score ${state.score}, ${state.misses} misses`,
     badges.length ? `Badges: ${badges.join(' · ')}` : '',
     save.best[state.level] ? `Best time ${fmtTime(save.best[state.level])}` : '',
   ]);
@@ -319,7 +371,7 @@ function drawTimeUp() {
 
 function drawCafeDone(now) {
   ctx.save();
-  ctx.translate(-30, 110);
+  ctx.translate(-58, 110);
   ctx.scale(1.22, 1.22);
   drawHero(ctx, LEVELS[5].a, 0.5 + 0.5 * Math.sin(now / 420));
   ctx.restore();
@@ -333,29 +385,39 @@ function drawCafeDone(now) {
     const badges = (save.badges[i] || []).length;
     for (let bIdx = 0; bIdx < badges; bIdx++) star(ctx, x - 20 + bIdx * 20, 384, 12, GOLD);
   }
-  text('Badges: Served · Sharp Eyes · Star Chef', 880, 438, 27, '#cfc2ee', 'center', 700);
-  button(660, 486, 300, 76, 'PLAY EXPERT', GOLD, () => startLevel(0, { expert: true }), 34);
-  button(660, 584, 300, 64, 'REPLAY LEVELS', CORAL, () => { state.screen = 'title'; }, 29);
+  const totalDiffs = LEVELS.reduce((n, l) => n + l.diffs.length, 0);
+  text(`${totalDiffs} differences · magnifier lens · expert mode`, 880, 436, 27, '#cfc2ee', 'center', 700);
+  text('Badges: Served · Sharp Eyes · Star Chef', 880, 478, 27, '#cfc2ee', 'center', 700);
+  button(660, 516, 300, 72, 'PLAY EXPERT', GOLD, () => startLevel(0, { expert: true }), 34);
+  button(660, 602, 300, 62, 'REPLAY LEVELS', CORAL, () => { state.screen = 'title'; }, 29);
 }
 
 // ---------- screenshot staging (?shot=cover|play|expert|complete) ----------
+// Cover is gameplay, not the title: two panels, found rings spread over the
+// scene, several differences still unfound, counter and magnifier visible.
 const shot = new URLSearchParams(location.search).get('shot');
 if (shot) {
   state.frozen = true;
-  if (shot === 'play') {
-    startLevel(2);
-    state.timeLeft = 58; state.streak = 3;
-    for (const key of ['handle', 'steam', 'mittColor']) {
+  const stage = (keys, feedback) => {
+    for (const key of keys) {
       state.found.add(key); state.foundAt[key] = performance.now() - 1000;
     }
-    state.feedback = 'Sharp eyes!'; state.feedbackUntil = Infinity;
+    state.feedback = feedback; state.feedbackUntil = Infinity;
+  };
+  if (shot === 'cover') {
+    startLevel(3); // Saturn Sundae
+    state.timeLeft = 72; state.streak = 3; state.score = 1450;
+    stage(['bunting', 'eye', 'waferStripe'], 'Sharp eyes!');
+    state.mouse = { x: PANEL.leftX + 290, y: PANEL.y + 300 }; // lens on the sundae
+  } else if (shot === 'play') {
+    startLevel(2); // Comet Cocoa
+    state.timeLeft = 58; state.streak = 4; state.score = 980; state.hints = 1;
+    stage(['mittColor', 'jar', 'steam', 'plant'], 'Got it!');
+    state.hintKey = 'scarf'; state.hintUntil = Infinity; // hint pulse on show
   } else if (shot === 'expert') {
-    startLevel(5, { expert: true });
-    state.timeLeft = 19; state.streak = 7;
-    for (const key of ['cake', 'candles', 'icing', 'plate', 'hat', 'eye', 'balloon']) {
-      state.found.add(key); state.foundAt[key] = performance.now() - 1000;
-    }
-    state.feedback = '3 left — hurry!'; state.feedbackUntil = Infinity;
+    startLevel(5, { expert: true }); // Midnight Feast
+    state.timeLeft = 19; state.streak = 4; state.score = 2210;
+    stage(['hat', 'eye', 'balloon', 'utensil'], 'Hurry!');
   } else if (shot === 'complete') {
     save.cleared = [0, 1, 2, 3, 4, 5];
     save.badges = { 0: ['Served', 'Sharp Eyes'], 1: ['Served'], 2: ['Served', 'Sharp Eyes'],
@@ -373,7 +435,7 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
-  if (state.screen === 'play' && !state.practice && !state.frozen) {
+  if (state.screen === 'play' && !state.practice && !state.frozen && !state.paused) {
     state.timeLeft -= dt;
     if (state.timeLeft <= 0) { state.timeLeft = 0; state.screen = 'timeUp'; sfx.lose(); }
   }
